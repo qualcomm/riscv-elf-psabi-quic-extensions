@@ -209,7 +209,8 @@ shares instruction encodings, but interprets table entries slightly differently.
 
 The Jump Table contents are emitted into a section called `+.riscv.jvt+`, as
 described in <<sections>>. The start of the table is denoted with the
-`+__jvt_base$+` symbol, which must be non-weak.
+`+__jvt_base$+` symbol, which must be defined if and only if there is a Jump
+Table.
 
 The program is responsible for loading `+__jvt_base$+` into the `jvt` CSR before
 any jump table instructions are executed. This code should treat the
@@ -221,4 +222,66 @@ not compatible with Zcmt. An executable can only contain one jump table -- so
 the choice of which kind of jump table the linker should produce must be
 explicit.
 
+[%unbreakable]
+[NOTE]
+--
 
+The following is a possible initialisation sequence for `jvt` when using Xqccmt.
+
+[,asm]
+----
+    .weak __jvt_base$
+
+    lla a0, __jvt_base$
+    beqz a0, .Ljvt_init_end
+
+    csrw jvt, a0
+
+.Ljvt_init_end:
+    .option arch, +xqccmt
+----
+--
+
+=== Xqccmi Loading and Handling
+
+Xqccmi is a custom extension with an instruction lookup table (ILUT).
+
+The ILUT contents are emitted into a section called `+.riscv.ilut+`, as
+described in <<sections>>. The start of the ILUT is denotd with the
+`+__ilut_base$+` symbol, which must be defined if and only if there is an ILUT.
+
+There is also a symbol `+__ilut_de_end$+` which denotes the address after the
+final "double entry". This symbol is defined if and only if there is an ILUT.
+
+The program is responsible for loading `+__ilut_base$+` into `qc.itba`, and for
+using `+__ilut_base$+` and `+__ilut_de_end$+` to calculate the value of
+`qc.itdec`, before any ILUT instructions are executed. This code should treat
+these symbols as weak, as they may not be defined if the linker does not create
+an ILUT.
+
+
+[%unbreakable]
+[NOTE]
+--
+
+The following is a possible initialisation sequence for `qc.itba` and
+`qc.itdec` when using Xqccmi.
+
+[,asm]
+----
+    .weak __ilut_base$
+    .weak __ilut_de_end$
+
+    lla a0, __ilut_base$
+    beqz a0, .Lilut_end
+
+    csrw qc.itba, a0
+    lla a1, __ilut_de_end$
+    sub a1, a1, a0
+    qc.e.andi a1, a1, 0x3ff8
+    csrw qc.itdec, a1
+
+.Lilut_end:
+    .option arch, +xqccmi
+----
+--
